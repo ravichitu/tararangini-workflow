@@ -63,13 +63,12 @@ async function waitForAttachmentReady(token, jobId, fileName) {
 (async () => {
   try {
     await waitForServer();
-    const health = await request('GET', '/health');
-    assert.strictEqual(health.deployment_profile.profile_name, 'store');
-    assert.strictEqual(health.deployment_profile.attachment_storage_mode, 'filesystem');
-    assert.strictEqual(health.deployment_profile.attachment_analysis_mode, 'async');
-    assert.strictEqual(health.storage_locations.attachment_dir, attachmentDir);
-
     const owner = await request('POST', '/auth/login', { username: 'owner1', password: 'owner123' });
+    const diagnostics = await request('GET', '/advanced/integrity', undefined, owner.token);
+    assert.strictEqual(diagnostics.deployment.profile.profile_name, 'store');
+    assert.strictEqual(diagnostics.deployment.profile.attachment_storage_mode, 'filesystem');
+    assert.strictEqual(diagnostics.deployment.profile.attachment_analysis_mode, 'async');
+    assert.strictEqual(diagnostics.maintenance.storage_locations.attachment_dir, attachmentDir);
     const customer = await request('POST', '/parties', {
       org_id: 1,
       type: 'customer',

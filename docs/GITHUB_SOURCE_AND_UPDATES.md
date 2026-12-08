@@ -6,7 +6,7 @@ Use two repositories:
 
 | Repository | Visibility | Contents |
 | --- | --- | --- |
-| `ravichitu/billing-jobintake` | Private | Source code, tests, safe documentation, GitHub Actions workflows |
+| `ravichitu/tararangini-workflow` | Private | Source code, tests, safe documentation, GitHub Actions workflows |
 | `ravichitu/tarangini-suite-updates` | Public | Signed installers, `latest.yml`, blockmaps, SHA-256 report, release notes only |
 
 The update repository never contains databases, customer attachments, backups, JWT secrets, device identities, release certificates, or source code. The source repository has fresh Git history so historic data files from the old repository cannot be carried forward.
@@ -17,7 +17,7 @@ Version `1.2.0` is the first build containing the web updater. Install it manual
 
 ## Required GitHub configuration
 
-1. Keep `billing-jobintake` private as the source repository.
+1. Keep `tararangini-workflow` private as the source repository.
 2. Use `tarangini-suite-updates` as the public, installer-only repository. Public access permits update checks without putting a GitHub token on customer computers.
 3. In the private source repository, add these Actions secrets:
    - `TARANGINI_UPDATES_TOKEN`: fine-grained token limited to **Contents: Read and write** on `tarangini-suite-updates` only.

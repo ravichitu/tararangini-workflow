@@ -80,11 +80,12 @@ function directoryBytes(directory) {
   const startedAt = new Date().toISOString();
   try {
     await waitForServer();
-    const health = await request('GET', '/health');
-    assert.strictEqual(health.deployment_profile.profile_name, 'public');
-    assert.strictEqual(health.deployment_profile.attachment_storage_mode, 'filesystem');
-    assert.strictEqual(health.deployment_profile.attachment_analysis_mode, 'async');
     const owner = await request('POST', '/auth/login', { username: 'owner1', password: 'owner123' });
+    const diagnostics = await request('GET', '/advanced/integrity', undefined, owner.token);
+    const deploymentProfile = diagnostics.deployment.profile;
+    assert.strictEqual(deploymentProfile.profile_name, 'public');
+    assert.strictEqual(deploymentProfile.attachment_storage_mode, 'filesystem');
+    assert.strictEqual(deploymentProfile.attachment_analysis_mode, 'async');
     const party = await request('POST', '/parties', {
       org_id: 1, type: 'customer', name: 'Capacity Test Customer', phone: '9000000300'
     }, owner.token);
@@ -164,7 +165,7 @@ function directoryBytes(directory) {
     const serverAfter = await request('GET', '/advanced/performance?org_id=1', undefined, owner.token);
     const report = {
       tested_at: startedAt,
-      profile: health.deployment_profile,
+      profile: deploymentProfile,
       customers: count,
       simultaneous_upload_requests: count,
       upload_mode: uploadMode,

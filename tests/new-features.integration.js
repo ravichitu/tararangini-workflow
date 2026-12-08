@@ -337,12 +337,13 @@ async function waitForServer() {
       party_id: sharedParty.id, payment_mode: 'credit',
       items: [{ item_name: 'Shared Quotation Service', qty: 1, rate: 300, amount: 300, unit: 'NOS', gst_rate: 0 }]
     }, token);
-    await assert.rejects(
-      () => request('POST', '/advanced/duplicate', {
-        type: 'bill', id: sharedQuotation.id, org_id: computerOrg.id, date: '2026-06-06'
-      }, token),
-      /original company/
-    );
+    const crossCompanyQuotation = await request('POST', '/advanced/duplicate', {
+      type: 'bill', id: sharedQuotation.id, org_id: computerOrg.id, date: '2026-06-06'
+    }, token);
+    const copiedQuotation = await request('GET', `/bills/${crossCompanyQuotation.id}/full`, undefined, token);
+    assert.strictEqual(Number(copiedQuotation.org_id), Number(computerOrg.id));
+    assert.strictEqual(Number(copiedQuotation.party_id), Number(sharedParty.id));
+    assert.ok(copiedQuotation.items[0].item_id);
 
     const firstSharedVendor = await request('POST', '/parties', {
       org_id: regularOrg.id, type: 'vendor', name: 'Bits Quotation Vendor One',

@@ -129,7 +129,7 @@
     ],
     "win": {
       "icon": "assets/tarangini.ico",
-      "signAndEditExecutable": false,
+      "signAndEditExecutable": true,
       "target": [
         {
           "target": "nsis",

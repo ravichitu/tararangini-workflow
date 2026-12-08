@@ -80,11 +80,10 @@ function simplePdfWithContent(content) {
 (async () => {
   try {
     await waitForServer();
-    const health = await request('GET', '/health');
-    assert.strictEqual(health.deployment_profile.target_concurrent_customers, 200);
-    assert.strictEqual(health.deployment_profile.channels_ready.android_pwa, true);
-
     const owner = await request('POST', '/auth/login', { username: 'owner1', password: 'owner123' });
+    const diagnostics = await request('GET', '/advanced/integrity', undefined, owner.token);
+    assert.strictEqual(diagnostics.deployment.profile.target_concurrent_customers, 200);
+    assert.strictEqual(diagnostics.deployment.profile.channels_ready.android_pwa, true);
     const operator = await request('POST', '/auth/login', { username: 'operator1', password: 'operator123' });
     const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wn9xJgAAAAASUVORK5CYII=';
 

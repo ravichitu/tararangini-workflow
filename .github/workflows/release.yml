@@ -37,4 +37,4 @@ jobs:
           GH_TOKEN: ${{ secrets.TARANGINI_UPDATES_TOKEN }}
           CSC_LINK: ${{ secrets.TARANGINI_CODE_SIGNING_CERTIFICATE }}
           CSC_KEY_PASSWORD: ${{ secrets.TARANGINI_CODE_SIGNING_PASSWORD }}
-        run: npm run dist -- --publish always
+        run: npm run dist -- --config.forceCodeSigning=true --publish always
