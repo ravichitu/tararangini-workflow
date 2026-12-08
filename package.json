@@ -1,6 +1,6 @@
 {
   "name": "tarangini-workflow-suite",
-  "version": "1.2.4",
+  "version": "1.2.40",
   "description": "Tarangini Workflow Suite with billing, production workflow, and customer portal",
   "author": "Tarangini",
   "main": "electron/main.js",
