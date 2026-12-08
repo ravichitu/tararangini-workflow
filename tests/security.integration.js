@@ -64,6 +64,10 @@ async function request(method, route, body, token, expected = 200, headers = {})
     assert.strictEqual(health.headers.get('x-content-type-options'), 'nosniff');
     assert.strictEqual(health.headers.get('x-frame-options'), 'DENY');
     assert.strictEqual(health.headers.get('referrer-policy'), 'no-referrer');
+    const healthPayload = await health.json();
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(healthPayload, 'storage_locations'), false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(healthPayload, 'request_ip'), false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(healthPayload, 'public_base_url'), false);
 
     const allowed = await fetch(`http://127.0.0.1:${port}/api/health`, {
       headers: { Origin: 'https://allowed.example' }

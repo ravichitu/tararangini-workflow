@@ -6,23 +6,20 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
-const { initDB, initializeDB, getDBPath, getAppDataDir } = require('./src/db/db');
+const { initDB, initializeDB } = require('./src/db/db');
 const APP_VERSION = require('./package.json').version;
 const FRONTEND_ASSET = 'app-2.4.0.js';
 const {
   REQUEST_BODY_LIMIT_MB,
   AUTH_RATE_LIMIT_MAX,
-  CUSTOMER_PORTAL_RATE_LIMIT_MAX,
-  deploymentProfile
+  CUSTOMER_PORTAL_RATE_LIMIT_MAX
 } = require('./src/config/deployment-profile');
 const {
   INTERNET_MODE, PUBLIC_BASE_URL, ALLOWED_ORIGINS, isLoopbackAddress,
-  requestIp, requestIsRemote, hostAllowed, publicBaseUrl
+  requestIp, requestIsRemote, hostAllowed
 } = require('./src/security/runtime-config');
 const { startAttachmentAnalysisWorker } = require('./src/services/attachment-processing');
 const { startAttachmentRetentionWorker } = require('./src/services/attachment-retention');
-const { attachmentRoot } = require('./src/services/attachment-storage');
-const { backupDirectory } = require('./src/services/automatic-backup');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -160,17 +157,6 @@ app.get('/api/health', (req, res) => res.json({
   require_https: REQUIRE_HTTPS,
   remote_http_blocked: REQUIRE_HTTPS,
   internet_mode: INTERNET_MODE,
-  public_base_url: publicBaseUrl(req),
-  request_ip: requestIp(req),
-  deployment_profile: deploymentProfile(),
-  service_mode: process.env.TARANGINI_WINDOWS_SERVICE === '1' ||
-    process.argv.includes('--tarangini-service'),
-  storage_locations: {
-    app_data_dir: getAppDataDir(),
-    database_path: getDBPath(),
-    attachment_dir: attachmentRoot(),
-    backup_dir: backupDirectory()
-  },
   revision,
   time: new Date().toISOString()
 }));

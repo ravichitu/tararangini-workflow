@@ -831,21 +831,69 @@ function sequenceNumber(orgId, type, dateValue) {
   return { fy, number };
 }
 
-function targetPartyId(sourcePartyId, targetOrgId) {
+function targetPartyId(sourcePartyId, targetOrgId, copiedMasters = []) {
   if (!sourcePartyId) return null;
   const shared = partyForOrg(sourcePartyId, targetOrgId);
   if (shared) return shared.id;
-  const source = get('SELECT name FROM parties WHERE id=?', [sourcePartyId]);
-  return source ? get('SELECT id FROM parties WHERE org_id=? AND name=? AND active=1', [targetOrgId, source.name])?.id || null : null;
+  const source = get('SELECT * FROM parties WHERE id=? AND active=1', [sourcePartyId]);
+  if (!source) return null;
+  const existing = source.gstin
+    ? get(`SELECT id FROM parties WHERE org_id=? AND active=1 AND (gstin=? OR name=?) ORDER BY id LIMIT 1`,
+      [targetOrgId, source.gstin, source.name])
+    : get('SELECT id FROM parties WHERE org_id=? AND active=1 AND name=? ORDER BY id LIMIT 1',
+      [targetOrgId, source.name]);
+  if (existing) return existing.id;
+  const result = run(
+    `INSERT INTO parties
+     (org_id,shared,type,name,registered_name,phone,email,address,city,state,pincode,gstin,gst_type,
+      delivery_addresses,digital_signature_required,opening_balance,balance_type)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [targetOrgId, 0, source.type || 'both', source.name, source.registered_name || source.name,
+      source.phone || null, source.email || null, source.address || null, source.city || null,
+      source.state || 'Andhra Pradesh', source.pincode || null, source.gstin || null,
+      source.gst_type || 'unregistered', source.delivery_addresses || '[]',
+      source.digital_signature_required ? 1 : 0, 0, source.balance_type || 'cr']
+  );
+  copiedMasters.push({ kind: 'party', source_id: source.id, target_id: result.lastInsertRowid, name: source.name });
+  return result.lastInsertRowid;
 }
 
-function targetItems(items, targetOrgId) {
-  return (items || []).map(item => ({
-    ...item,
-    item_id: item.item_name
-      ? get('SELECT id FROM items WHERE org_id=? AND name=? AND active=1', [targetOrgId, item.item_name])?.id || null
-      : null
-  }));
+function targetItems(items, targetOrgId, copiedMasters = []) {
+  return (items || []).map(item => {
+    const source = item.item_id ? get('SELECT * FROM items WHERE id=? AND active=1', [item.item_id]) : null;
+    const name = String(source?.name || item.item_name || '').trim();
+    if (!name) throw new Error('Each copied line needs an item name');
+    const hsn = String(source?.hsn_code || item.hsn_code || '').trim();
+    const existing = hsn
+      ? get('SELECT * FROM items WHERE org_id=? AND active=1 AND name=? AND hsn_code=? ORDER BY id LIMIT 1', [targetOrgId, name, hsn])
+      : get('SELECT * FROM items WHERE org_id=? AND active=1 AND name=? ORDER BY id LIMIT 1', [targetOrgId, name]);
+    let target = existing;
+    if (!target) {
+      const result = run(
+        `INSERT INTO items
+         (org_id,name,hsn_code,unit,gst_rate,last_sale_price,last_purchase_price,description,item_code,
+          model_number,mrp,barcode,opening_stock,reorder_level)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [targetOrgId, name, hsn, source?.unit || item.unit || 'NOS',
+          Number(source?.gst_rate ?? item.gst_rate ?? 0),
+          Number(source?.last_sale_price ?? item.rate ?? 0), Number(source?.last_purchase_price ?? 0),
+          source?.description || item.item_description || '',
+          `COPY-${targetOrgId}-${source?.id || Date.now()}-${copiedMasters.length + 1}`,
+          source?.model_number || '', Number(source?.mrp ?? item.rate ?? 0), '', 0,
+          Number(source?.reorder_level || 0)]
+      );
+      target = get('SELECT * FROM items WHERE id=?', [result.lastInsertRowid]);
+      copiedMasters.push({ kind: 'item', source_id: source?.id || null, target_id: target.id, name: target.name });
+    }
+    return {
+      ...item,
+      item_id: target.id,
+      item_name: target.name,
+      hsn_code: target.hsn_code || item.hsn_code || '',
+      unit: target.unit || item.unit || 'NOS',
+      gst_rate: Number(item.gst_rate ?? target.gst_rate ?? 0)
+    };
+  });
 }
 
 function targetAccountId(sourceAccountId, targetOrgId) {
@@ -858,25 +906,35 @@ function targetAccountId(sourceAccountId, targetOrgId) {
   return target?.id || null;
 }
 
-// A duplicate must stay in its originating company. Re-mapping a party, item, or
-// account into another company can silently change the document being copied.
 function requireOriginalDuplicateCompany(req, res, source, targetOrgId) {
   if (Number(source.org_id) !== Number(targetOrgId)) {
     res.status(400).json({
-      error: 'Duplicate must remain in its original company. Create a new transaction to use another company.'
+      error: 'Cross-company copy is currently available for bills only. Create a new transaction for this voucher type.'
     });
     return false;
   }
   return true;
 }
 
-function recordDuplicateAudit(req, source, type, duplicateId, duplicateNumber, date, resets = []) {
+function requireCompatibleCopyCompany(sourceOrgId, targetOrgId) {
+  const sourceOrg = get('SELECT id,gst_type FROM orgs WHERE id=?', [sourceOrgId]);
+  const targetOrg = get('SELECT id,gst_type FROM orgs WHERE id=?', [targetOrgId]);
+  if (!sourceOrg || !targetOrg) throw new Error('Source or destination company was not found');
+  if (sourceOrg.gst_type !== targetOrg.gst_type) {
+    throw new Error('Cross-company copy requires both companies to use the same GST type. Create a new transaction and review tax values instead.');
+  }
+}
+
+function recordDuplicateAudit(req, source, type, duplicateId, duplicateNumber, date, resets = [], options = {}) {
+  const targetOrgId = Number(options.target_org_id || source.org_id);
   run(
     `INSERT INTO audit_log (user_id,org_id,action,table_name,record_id,old_data,new_data,ip_address)
      VALUES (?,?,?,?,?,?,?,?)`,
-    [req.user.id, source.org_id, 'DUPLICATE_TRANSACTION', type, duplicateId,
-      JSON.stringify({ source_id: source.id, source_number: source.bill_number || source.payment_number || source.purchase_number || source.expense_number || source.note_number || source.po_number || source.voucher_number || null }),
-      JSON.stringify({ duplicate_id: duplicateId, duplicate_number: duplicateNumber, duplicate_date: date, retained_original_company: true, reset_for_new_record: resets }),
+    [req.user.id, targetOrgId, 'DUPLICATE_TRANSACTION', type, duplicateId,
+      JSON.stringify({ source_id: source.id, source_org_id: source.org_id, source_number: source.bill_number || source.payment_number || source.purchase_number || source.expense_number || source.note_number || source.po_number || source.voucher_number || null }),
+      JSON.stringify({ duplicate_id: duplicateId, duplicate_number: duplicateNumber, duplicate_date: date,
+        retained_original_company: Number(source.org_id) === targetOrgId, target_org_id: targetOrgId,
+        copied_masters: options.copied_masters || [], reset_for_new_record: resets }),
       req.ip]
   );
 }
@@ -1327,9 +1385,13 @@ router.post('/duplicate', (req, res) => {
         return res.status(404).json({ error: 'Bill not found' });
       }
       if (!requireOrgAccess(req, res, source.org_id)) return;
-      if (!requireOriginalDuplicateCompany(req, res, source, targetOrgId)) return;
+      const crossCompany = Number(source.org_id) !== Number(targetOrgId);
+      if (crossCompany) requireCompatibleCopyCompany(source.org_id, targetOrgId);
       const date = requestedDate || source.bill_date;
-      const items = JSON.parse(source.items_json || '[]');
+      const sourceItems = JSON.parse(source.items_json || '[]');
+      const copiedMasters = [];
+      const partyId = crossCompany ? targetPartyId(source.party_id, targetOrgId, copiedMasters) : source.party_id;
+      const items = crossCompany ? targetItems(sourceItems, targetOrgId, copiedMasters) : sourceItems;
       const seq = sequenceNumber(targetOrgId, source.format, date);
       const result = run(
         `INSERT INTO bills
@@ -1340,9 +1402,9 @@ router.post('/duplicate', (req, res) => {
           digital_signature_required,digital_signature_note,digital_signature_status,digital_signature_signed_at,
           digital_signature_signed_by,created_by)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [targetOrgId, source.format, seq.number, date, seq.fy, source.party_id, source.party_snapshot,
+        [targetOrgId, source.format, seq.number, date, seq.fy, partyId, source.party_snapshot,
          source.delivery_address, source.delivery_info || '{}', source.po_number, source.po_date, source.credit_days, source.due_date,
-         source.payment_mode, source.items_json || '[]', source.subtotal, source.discount,
+         source.payment_mode, JSON.stringify(items), source.subtotal, source.discount,
          source.taxable_amount, source.tax_rate, source.cgst, source.sgst, source.igst,
          source.total_tax, source.grand_total, source.round_off || 0, source.total_in_words, source.note_header || '',
          source.note_footer || '', source.description, source.swipe_charge, source.custom_data,
@@ -1358,7 +1420,8 @@ router.post('/duplicate', (req, res) => {
         refNumber: bill.bill_number, items, direction: 'out'
       });
       recordDuplicateAudit(req, source, type, bill.id, bill.bill_number, date,
-        ['payment allocations', 'completed digital signature']);
+        ['payment allocations', 'completed digital signature', ...(crossCompany ? ['source billing/delivery address IDs'] : [])],
+        { target_org_id: targetOrgId, copied_masters: copiedMasters });
       return res.json({ success: true, type, id: bill.id, number: bill.bill_number });
     }
 

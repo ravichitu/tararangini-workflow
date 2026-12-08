@@ -1,0 +1,5 @@
+provider: github
+owner: ravichitu
+repo: tarangini-suite-updates
+private: false
+releaseType: release

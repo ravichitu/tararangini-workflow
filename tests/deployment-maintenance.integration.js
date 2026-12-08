@@ -100,12 +100,9 @@ async function waitForServer() {
     assert.strictEqual(health.transport, 'https');
     assert.strictEqual(health.secure, true);
     assert.strictEqual(health.internet_mode, true);
-    assert.strictEqual(health.public_base_url, publicBaseUrl);
-    assert.strictEqual(health.deployment_profile.target_concurrent_customers, 200);
-    assert.strictEqual(health.deployment_profile.attachment_storage_mode, 'inline-db');
-    assert.strictEqual(health.storage_locations.database_path, path.join(dataDir, 'tarangini.db'));
-    assert.strictEqual(health.storage_locations.attachment_dir, path.join(dataDir, 'attachments'));
-    assert.strictEqual(health.storage_locations.backup_dir, backupDir);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(health, 'public_base_url'), false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(health, 'deployment_profile'), false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(health, 'storage_locations'), false);
 
     const redirect = await fetch(`http://127.0.0.1:${redirectPort}/mobile`, { redirect: 'manual' });
     assert.strictEqual(redirect.status, 308);

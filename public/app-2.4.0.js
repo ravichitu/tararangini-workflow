@@ -4267,18 +4267,22 @@ function billRow(b, formatLabels) {
 }
 
 function showDuplicateVoucher(type, id, returnPage) {
+  const canCopyToAnotherCompany = type === 'bill';
+  const companyField = canCopyToAnotherCompany
+    ? `<select id="duplicate-org">${voucherCompanyOptions(APP_STATE.currentOrg.id)}</select>`
+    : `<input value="${esc(APP_STATE.currentOrg.display_name)}" readonly><input type="hidden" id="duplicate-org" value="${APP_STATE.currentOrg.id}">`;
   const modal = document.createElement('div');
   modal.className = 'modal-overlay';
   modal.id = 'duplicate-voucher-modal';
   modal.innerHTML = `<div class="modal-box modal-small">
     <div class="modal-header"><h3>Duplicate Voucher</h3>
       <button class="btn btn-secondary btn-sm" onclick="this.closest('.modal-overlay').remove()">Close</button></div>
-    <div class="form-group"><label>Company</label>
-      <input value="${esc(APP_STATE.currentOrg.display_name)}" readonly>
-      <input type="hidden" id="duplicate-org" value="${APP_STATE.currentOrg.id}"></div>
+    <div class="form-group"><label>Company</label>${companyField}</div>
     <div class="form-group"><label>New Voucher Date (optional)</label>
       <input type="date" id="duplicate-date"></div>
-    <p style="font-size:12px;color:var(--text2)">The duplicate keeps the original company, party, item lines, prices, tax, addresses, delivery details, notes, and totals. Leave the date blank to retain the original date. A new voucher number is always generated. Payment allocations, external payment references, and completed digital signatures are not copied.</p>
+    <p style="font-size:12px;color:var(--text2)">${canCopyToAnotherCompany
+      ? 'For another company, Tarangini reuses matching customer and item masters or creates company-specific copies with zero opening stock. Both companies must use the same GST type. Review stock and tax before issuing the new document.'
+      : 'This voucher type can be duplicated only within its original company.'} Leave the date blank to retain the original date. A new voucher number is always generated. Payment allocations, external payment references, and completed digital signatures are not copied.</p>
     <button class="btn btn-success" onclick="duplicateVoucher('${type}',${id},'${returnPage}')">Create Duplicate</button>
   </div>`;
   document.body.appendChild(modal);

@@ -97,10 +97,23 @@ async function waitForServer() {
     assert.ok(duplicateAudit, 'Duplicate creation must be recorded in the audit log');
     assert.strictEqual(JSON.parse(duplicateAudit.old_data).source_id, source.id);
 
-    const rejected = await request('POST', '/advanced/duplicate', {
+    const crossCompanyResult = await request('POST', '/advanced/duplicate', {
       type: 'bill', id: source.id, org_id: otherOrg.id
-    }, owner.token, 400);
-    assert.match(rejected.error, /original company/i);
+    }, owner.token);
+    const crossCompany = await request('GET', `/bills/${crossCompanyResult.id}/full`, undefined, owner.token);
+    assert.strictEqual(Number(crossCompany.org_id), Number(otherOrg.id));
+    assert.notStrictEqual(Number(crossCompany.party_id), Number(source.party_id));
+    assert.strictEqual(crossCompany.items.length, 1);
+    assert.ok(crossCompany.items[0].item_id, 'Cross-company copy must create or map its item');
+    const copiedParty = await request('GET', `/parties/${crossCompany.party_id}?org_id=${otherOrg.id}`, undefined, owner.token);
+    assert.strictEqual(copiedParty.name, 'Exact Copy Customer');
+    const copiedItem = await request('GET', `/items/${crossCompany.items[0].item_id}`, undefined, owner.token);
+    assert.strictEqual(Number(copiedItem.org_id), Number(otherOrg.id));
+    assert.strictEqual(copiedItem.name, 'Exact Copy Service');
+    const crossAuditRows = await request('GET', `/advanced/audit-log?org_id=${otherOrg.id}&action=DUPLICATE_TRANSACTION`, undefined, owner.token);
+    const crossAudit = crossAuditRows.find(row => Number(row.record_id) === Number(crossCompany.id));
+    assert.ok(crossAudit, 'Cross-company copy must be recorded in the destination company audit log');
+    assert.strictEqual(JSON.parse(crossAudit.new_data).retained_original_company, false);
 
     console.log('Duplicate exact-copy integration test passed.');
   } catch (error) {

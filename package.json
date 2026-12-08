@@ -1,6 +1,6 @@
 {
   "name": "tarangini-workflow-suite",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Tarangini Workflow Suite with billing, production workflow, and customer portal",
   "author": "Tarangini",
   "main": "electron/main.js",
@@ -57,21 +57,26 @@
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "busboy": "^1.6.0",
-    "compression": "^1.7.4",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "electron-updater": "^6.8.9",
-    "express": "^4.18.2",
+    "express": "^4.22.3",
     "express-rate-limit": "^7.1.5",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^9.0.1",
+    "nodemailer": "^10.1.1",
     "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "electron": "^42.3.3",
-    "electron-builder": "^26.0.12",
+    "electron": "^42.10.0",
+    "electron-builder": "^26.15.0",
     "playwright": "^1.61.1"
+  },
+  "overrides": {
+    "js-yaml": "4.3.2",
+    "proxy-addr": "2.0.8",
+    "qs": "6.16.1"
   },
   "build": {
     "appId": "in.tarangini.workflow",
@@ -101,6 +106,10 @@
       "output": "dist"
     },
     "extraResources": [
+      {
+        "from": "electron/app-update.yml",
+        "to": "app-update.yml"
+      },
       {
         "from": "tools/run-web-invoice-batch.cmd",
         "to": "Run Web Invoice Batch.cmd"
